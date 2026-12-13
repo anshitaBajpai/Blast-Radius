@@ -1,0 +1,82 @@
+package com.sia.analyzer.scan;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.springframework.stereotype.Component;
+
+/** Scans a folder of Spring Boot services and maps how they depend on each other. */
+@Component
+public class DependencyScanner {
+
+    /** Every direct subfolder of root that has src/main/java counts as a service. */
+    public DependencyMap scan(Path root) {
+        List<DependencyMap.Unresolved> unresolved = new ArrayList<>();
+        List<DependencyMap.Exposes> exposes = new ArrayList<>();
+        List<DependencyMap.Produces> produces = new ArrayList<>();
+        List<DependencyMap.Consumes> consumes = new ArrayList<>();
+        List<RestExtractor.RawCall> rawCalls = new ArrayList<>();
+        Map<String, Optional<String>> ports = new LinkedHashMap<>();
+
+        for (Path dir : serviceDirs(root)) {
+            ServiceConfig config = ServiceConfig.load(dir);
+            String name = config.get("spring.application.name").orElse(dir.getFileName().toString());
+            ServiceSources sources = ServiceSources.load(name, config, dir, unresolved);
+            ports.put(name, config.get("server.port"));
+            exposes.addAll(RestExtractor.endpoints(sources));
+            rawCalls.addAll(RestExtractor.calls(sources));
+            produces.addAll(KafkaExtractor.producers(sources));
+            consumes.addAll(KafkaExtractor.consumers(sources));
+        }
+
+        List<DependencyMap.Calls> calls = new ArrayList<>();
+        for (RestExtractor.RawCall call : rawCalls) {
+            targetOf(call.url(), ports).ifPresentOrElse(
+                    to -> calls.add(new DependencyMap.Calls(call.from(), to, call.method(), call.path())),
+                    () -> unresolved.add(new DependencyMap.Unresolved(call.from(), call.location(),
+                            "no scanned service matches " + call.url())));
+        }
+        return new DependencyMap(List.copyOf(ports.keySet()), exposes, calls.stream().distinct().toList(),
+                produces, consumes, unresolved);
+    }
+
+    /** Matches by hostname (service discovery style), or by port for localhost URLs. */
+    private static Optional<String> targetOf(String url, Map<String, Optional<String>> ports) {
+        URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+        String host = uri.getHost();
+        if (host == null) {
+            return Optional.empty();
+        }
+        if (ports.containsKey(host)) {
+            return Optional.of(host);
+        }
+        if (!host.equals("localhost") && !host.equals("127.0.0.1")) {
+            return Optional.empty();
+        }
+        return ports.entrySet().stream()
+                .filter(e -> e.getValue().map(String.valueOf(uri.getPort())::equals).orElse(false))
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    private static List<Path> serviceDirs(Path root) {
+        try (Stream<Path> children = Files.list(root)) {
+            return children.filter(dir -> Files.isDirectory(dir.resolve("src/main/java"))).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read scan root " + root.toAbsolutePath(), e);
+        }
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "description": "Ground truth for the demo services. Phase 1 tests compare the dependency mapper's output against this file. 'declaredVia' says how the link appears in code, from easy (literal) to hard (config-only).",
+  "services": ["order-service", "payment-service", "inventory-service", "notification-service"],
+  "exposes": [
+    { "service": "order-service",     "method": "POST", "path": "/api/orders" },
+    { "service": "order-service",     "method": "GET",  "path": "/api/orders/{orderId}" },
+    { "service": "payment-service",   "method": "POST", "path": "/api/payments/charge" },
+    { "service": "payment-service",   "method": "GET",  "path": "/api/payments/{paymentId}" },
+    { "service": "inventory-service", "method": "GET",  "path": "/api/inventory/{sku}" },
+    { "service": "inventory-service", "method": "POST", "path": "/api/inventory/reserve" }
+  ],
+  "calls": [
+    { "from": "order-service", "to": "payment-service",   "method": "POST", "path": "/api/payments/charge",
+      "declaredVia": "RestClient in PaymentClient; base URL only in config (payment-service.url)" },
+    { "from": "order-service", "to": "inventory-service", "method": "GET",  "path": "/api/inventory/{sku}",
+      "declaredVia": "@HttpExchange interface InventoryClient; base URL only in config (inventory-service.url)" }
+  ],
+  "produces": [
+    { "service": "order-service",   "topic": "order.created",
+      "declaredVia": "KafkaTemplate.send with topic from config (app.kafka.topics.order-created)" },
+    { "service": "payment-service", "topic": "payment.completed",
+      "declaredVia": "KafkaTemplate.send with constant PaymentEventPublisher.TOPIC" }
+  ],
+  "consumes": [
+    { "service": "order-service",        "topic": "payment.completed", "declaredVia": "literal in @KafkaListener" },
+    { "service": "inventory-service",    "topic": "order.created",     "declaredVia": "@KafkaListener placeholder ${app.kafka.topics.order-created}" },
+    { "service": "notification-service", "topic": "order.created",     "declaredVia": "literal in @KafkaListener" },
+    { "service": "notification-service", "topic": "payment.completed", "declaredVia": "literal in @KafkaListener" }
+  ],
+  "fieldUsage": [
+    { "consumer": "notification-service", "topic": "order.created",     "fields": ["orderId", "customerId", "amount", "currency"],
+      "note": "Prints amount as a currency value: relies on amount being major units" },
+    { "consumer": "notification-service", "topic": "payment.completed", "fields": ["orderId", "amount", "currency", "status"] },
+    { "consumer": "inventory-service",    "topic": "order.created",     "fields": ["orderId", "sku", "quantity"] },
+    { "consumer": "order-service",        "topic": "payment.completed", "fields": ["orderId", "status"],
+      "note": "Compares status to the string SUCCEEDED" }
+  ]
+}

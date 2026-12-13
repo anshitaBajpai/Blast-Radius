@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Build-only aggregator: `mvn package` here builds every module.
+  Each module is a standalone Spring Boot project (its own parent),
+  so a demo service can later be moved into its own GitHub repo.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.sia</groupId>
+    <artifactId>service-impact-analyzer-build</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>analyzer</module>
+        <module>demo-services/order-service</module>
+        <module>demo-services/payment-service</module>
+        <module>demo-services/inventory-service</module>
+        <module>demo-services/notification-service</module>
+    </modules>
+</project>
