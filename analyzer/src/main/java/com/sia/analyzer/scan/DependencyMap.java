@@ -9,12 +9,14 @@ public record DependencyMap(
         List<Calls> calls,
         List<Produces> produces,
         List<Consumes> consumes,
+        List<Contracts.ServiceContract> contracts,
         List<Unresolved> unresolved) {
 
     public record Exposes(String service, String method, String path) {
     }
 
-    public record Calls(String from, String to, String method, String path) {
+    /** sends and reads: the fields of the caller's own request and response classes. */
+    public record Calls(String from, String to, String method, String path, List<String> sends, List<String> reads) {
     }
 
     public record Produces(String service, String topic) {

@@ -10,7 +10,7 @@ import com.github.javaparser.ast.expr.AnnotationExpr;
 import com.github.javaparser.ast.expr.Expression;
 import com.github.javaparser.ast.expr.MethodCallExpr;
 import com.github.javaparser.ast.expr.NameExpr;
-import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -21,17 +21,33 @@ import java.util.TreeMap;
 /** Finds KafkaTemplate.send producers, @KafkaListener consumers and the payload fields they read. */
 class KafkaExtractor {
 
-    static List<DependencyMap.Produces> producers(ServiceSources sources) {
-        Set<String> topics = new LinkedHashSet<>();
+    /** Topics this service sends to, with the payload type when it is a class in the service's code. */
+    static List<Contracts.Event> events(ServiceSources sources) {
+        Map<String, Contracts.Shape> payloads = new LinkedHashMap<>();
         for (MethodCallExpr call : sources.findAll(MethodCallExpr.class)) {
-            if (!call.getNameAsString().equals("send") || call.getArguments().isEmpty() || !onKafkaTemplate(call)) {
+            if (!call.getNameAsString().equals("send") || call.getArguments().size() < 2 || !onKafkaTemplate(call)) {
                 continue;
             }
-            sources.resolve(call.getArgument(0)).ifPresentOrElse(
-                    topics::add,
-                    () -> sources.unresolved(call, "cannot work out the topic being sent to"));
+            Optional<String> topic = sources.resolve(call.getArgument(0));
+            if (topic.isEmpty()) {
+                sources.unresolved(call, "cannot work out the topic being sent to");
+                continue;
+            }
+            Expression value = call.getArgument(call.getArguments().size() - 1);
+            if (value instanceof MethodCallExpr serialize && serialize.getArguments().size() == 1
+                    && serialize.getNameAsString().startsWith("writeValueAs")) {
+                value = serialize.getArgument(0);
+            }
+            Optional<String> type = sources.typeOf(value);
+            if (type.isEmpty()) {
+                sources.unresolved(call, "cannot work out the payload type sent to " + topic.get());
+            }
+            Contracts.Shape payload = type.flatMap(t -> sources.shape(t, call)).orElse(null);
+            if (payloads.get(topic.get()) == null) {
+                payloads.put(topic.get(), payload);
+            }
         }
-        return topics.stream().map(topic -> new DependencyMap.Produces(sources.service, topic)).toList();
+        return payloads.entrySet().stream().map(e -> new Contracts.Event(e.getKey(), e.getValue())).toList();
     }
 
     static List<DependencyMap.Consumes> consumers(ServiceSources sources) {

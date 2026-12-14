@@ -34,7 +34,8 @@ class DependencyScannerTests {
     @Test
     void findsRestCalls() {
         assertThat(map.calls()).containsExactlyInAnyOrderElementsOf(expected.get("calls").valueStream()
-                .map(n -> new DependencyMap.Calls(text(n, "from"), text(n, "to"), text(n, "method"), text(n, "path")))
+                .map(n -> new DependencyMap.Calls(text(n, "from"), text(n, "to"), text(n, "method"), text(n, "path"),
+                        strings(n, "sends"), strings(n, "reads")))
                 .toList());
     }
 
@@ -60,6 +61,30 @@ class DependencyScannerTests {
                     + n.get("fields").valueStream().map(JsonNode::asString).sorted().toList());
         }
         assertThat(actual).containsExactlyInAnyOrderElementsOf(wanted);
+    }
+
+    @Test
+    void recordsBodiesAndPayloadsWithTheirDocs() {
+        Contracts.ServiceContract payment = map.contracts().stream()
+                .filter(c -> c.service().equals("payment-service")).findFirst().orElseThrow();
+
+        Contracts.Api charge = payment.apis().stream()
+                .filter(a -> a.path().equals("/api/payments/charge")).findFirst().orElseThrow();
+        assertThat(charge.request().type()).isEqualTo("ChargeRequest");
+        assertThat(charge.request().doc()).contains("major units");
+        assertThat(charge.request().field("amount").orElseThrow().type()).isEqualTo("BigDecimal");
+        assertThat(charge.response().fields()).extracting(Contracts.Field::name)
+                .containsExactly("paymentId", "orderId", "status");
+
+        assertThat(payment.events()).singleElement().satisfies(event -> {
+            assertThat(event.topic()).isEqualTo("payment.completed");
+            assertThat(event.payload().fields()).extracting(Contracts.Field::name)
+                    .containsExactly("paymentId", "orderId", "amount", "currency", "status", "completedAt");
+        });
+    }
+
+    private static List<String> strings(JsonNode node, String field) {
+        return node.get(field).valueStream().map(JsonNode::asString).toList();
     }
 
     private static String text(JsonNode node, String field) {

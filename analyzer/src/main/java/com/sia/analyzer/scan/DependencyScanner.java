@@ -23,6 +23,7 @@ public class DependencyScanner {
         List<DependencyMap.Exposes> exposes = new ArrayList<>();
         List<DependencyMap.Produces> produces = new ArrayList<>();
         List<DependencyMap.Consumes> consumes = new ArrayList<>();
+        List<Contracts.ServiceContract> contracts = new ArrayList<>();
         List<RestExtractor.RawCall> rawCalls = new ArrayList<>();
         Map<String, Optional<String>> ports = new LinkedHashMap<>();
 
@@ -31,21 +32,25 @@ public class DependencyScanner {
             String name = config.get("spring.application.name").orElse(dir.getFileName().toString());
             ServiceSources sources = ServiceSources.load(name, config, dir, unresolved);
             ports.put(name, config.get("server.port"));
-            exposes.addAll(RestExtractor.endpoints(sources));
+            List<Contracts.Api> apis = RestExtractor.endpoints(sources);
+            List<Contracts.Event> events = KafkaExtractor.events(sources);
+            contracts.add(new Contracts.ServiceContract(name, apis, events));
+            apis.forEach(api -> exposes.add(new DependencyMap.Exposes(name, api.method(), api.path())));
+            events.forEach(event -> produces.add(new DependencyMap.Produces(name, event.topic())));
             rawCalls.addAll(RestExtractor.calls(sources));
-            produces.addAll(KafkaExtractor.producers(sources));
             consumes.addAll(KafkaExtractor.consumers(sources));
         }
 
         List<DependencyMap.Calls> calls = new ArrayList<>();
         for (RestExtractor.RawCall call : rawCalls) {
             targetOf(call.url(), ports).ifPresentOrElse(
-                    to -> calls.add(new DependencyMap.Calls(call.from(), to, call.method(), call.path())),
+                    to -> calls.add(new DependencyMap.Calls(call.from(), to, call.method(), call.path(),
+                            call.sends(), call.reads())),
                     () -> unresolved.add(new DependencyMap.Unresolved(call.from(), call.location(),
                             "no scanned service matches " + call.url())));
         }
         return new DependencyMap(List.copyOf(ports.keySet()), exposes, calls.stream().distinct().toList(),
-                produces, consumes, unresolved);
+                produces, consumes, contracts, unresolved);
     }
 
     /** Matches by hostname (service discovery style), or by port for localhost URLs. */

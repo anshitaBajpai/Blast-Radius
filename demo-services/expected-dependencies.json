@@ -1,5 +1,5 @@
 {
-  "description": "Ground truth for the demo services. Phase 1 tests compare the dependency mapper's output against this file. 'declaredVia' says how the link appears in code, from easy (literal) to hard (config-only).",
+  "description": "Ground truth for the demo services. The scanner tests compare the dependency mapper's output against this file. 'declaredVia' says how the link appears in code, from easy (literal) to hard (config-only).",
   "services": ["order-service", "payment-service", "inventory-service", "notification-service"],
   "exposes": [
     { "service": "order-service",     "method": "POST", "path": "/api/orders" },
@@ -11,8 +11,10 @@
   ],
   "calls": [
     { "from": "order-service", "to": "payment-service",   "method": "POST", "path": "/api/payments/charge",
+      "sends": ["orderId", "amount", "currency"], "reads": ["paymentId", "orderId", "status"],
       "declaredVia": "RestClient in PaymentClient; base URL only in config (payment-service.url)" },
     { "from": "order-service", "to": "inventory-service", "method": "GET",  "path": "/api/inventory/{sku}",
+      "sends": [], "reads": ["sku", "available"],
       "declaredVia": "@HttpExchange interface InventoryClient; base URL only in config (inventory-service.url)" }
   ],
   "produces": [

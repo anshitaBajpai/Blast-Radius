@@ -1,5 +1,6 @@
 package com.sia.analyzer.graph;
 
+import com.sia.analyzer.scan.Contracts;
 import com.sia.analyzer.scan.DependencyMap;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +33,10 @@ public class GraphRepository {
             run("CREATE (:Service {name: $service})", Map.of("service", service));
         }
         for (DependencyMap.Exposes e : map.exposes()) {
-            link("EXPOSES", e.service(), e.service(), e.method(), e.path());
+            link("EXPOSES", e.service(), e.service(), e.method(), e.path(), List.of());
         }
         for (DependencyMap.Calls c : map.calls()) {
-            link("CALLS", c.from(), c.to(), c.method(), c.path());
+            link("CALLS", c.from(), c.to(), c.method(), c.path(), c.reads());
         }
         for (DependencyMap.Produces p : map.produces()) {
             run("""
@@ -56,8 +57,8 @@ public class GraphRepository {
     /** Direct dependents: callers of its endpoints and consumers of the topics it produces. */
     public List<Dependent> dependentsOf(String service) {
         return List.copyOf(neo4j.query("""
-                        MATCH (c:Service)-[:CALLS]->(e:Endpoint {service: $service})
-                        RETURN c.name AS service, 'REST' AS via, e.method + ' ' + e.path AS name, [] AS fields
+                        MATCH (c:Service)-[r:CALLS]->(e:Endpoint {service: $service})
+                        RETURN c.name AS service, 'REST' AS via, e.method + ' ' + e.path AS name, r.fields AS fields
                         UNION
                         MATCH (:Service {name: $service})-[:PRODUCES]->(t:Topic)<-[r:CONSUMES]-(c:Service)
                         RETURN c.name AS service, 'KAFKA' AS via, t.name AS name, r.fields AS fields
@@ -70,16 +71,16 @@ public class GraphRepository {
                 .all());
     }
 
-    /** Endpoints are matched ignoring path variable names: /a/{id} and /a/{sku} are the same. */
-    private void link(String type, String from, String owner, String method, String path) {
-        String key = owner + " " + method + " " + path.replaceAll("\\{[^/]*}", "{}");
+    /** fields: for CALLS, the response fields the caller reads. */
+    private void link(String type, String from, String owner, String method, String path, List<String> fields) {
+        String key = owner + " " + Contracts.pathKey(method, path);
         run("""
                 MATCH (s:Service {name: $from})
                 MERGE (e:Endpoint {key: $key})
                   ON CREATE SET e.service = $owner, e.method = $method, e.path = $path
-                MERGE (s)-[:%s]->(e)
+                MERGE (s)-[r:%s]->(e) SET r.fields = $fields
                 """.formatted(type),
-                Map.of("from", from, "key", key, "owner", owner, "method", method, "path", path));
+                Map.of("from", from, "key", key, "owner", owner, "method", method, "path", path, "fields", fields));
     }
 
     private void run(String cypher, Map<String, Object> parameters) {
