@@ -23,6 +23,9 @@ analyzer:
   scan:
     # Folder whose subfolders are the services to scan. Relative to where the app is started.
     root: ${ANALYZER_SCAN_ROOT:demo-services}
+  knowledge:
+    # Folder with runbooks/ and incidents/. Relative to where the app is started.
+    root: ${ANALYZER_KNOWLEDGE_ROOT:knowledge-base}
   ai:
     # Claude reviews each change for what the contract rules cannot see. Needs ANTHROPIC_API_KEY.
     enabled: ${ANALYZER_AI_ENABLED:true}

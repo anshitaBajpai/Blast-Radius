@@ -1,0 +1,18 @@
+[
+  { "question": "customer says card was charged but the order shows payment failed", "expected": "inc-001-payment-status-renamed" },
+  { "question": "people are being billed a hundred times too much", "expected": "inc-002-amount-sent-in-cents" },
+  { "question": "ResourceAccessException calling /api/payments/charge right after a deploy", "expected": "inc-003-wrong-payment-url" },
+  { "question": "warehouse says nothing is being set aside for new orders and there are no errors or lag", "expected": "inc-004-topic-renamed-in-config" },
+  { "question": "old orders return 404 since we bounced the service", "expected": "inc-005-orders-lost-on-restart" },
+  { "question": "order lookups hang whenever payments are slow", "expected": "inc-006-slow-payment-service" },
+  { "question": "duplicate payment for the same basket", "expected": "inc-007-customers-charged-twice" },
+  { "question": "two shoppers bought the final unit at the same time", "expected": "inc-008-last-item-oversold" },
+  { "question": "order never leaves PENDING_PAYMENT", "expected": "orders-stuck-pending-payment" },
+  { "question": "confirmation emails arrive an hour late", "expected": "kafka-consumer-lag" },
+  { "question": "listener throws a Jackson exception and then skips the record", "expected": "unreadable-kafka-message" },
+  { "question": "Bootstrap broker disconnected", "expected": "kafka-broker-down" },
+  { "question": "HttpClientErrorException 404 from inventory when placing an order", "expected": "downstream-rest-call-fails" },
+  { "question": "lots of PAYMENT_FAILED today, are these real declines", "expected": "payment-declines-spike" },
+  { "question": "409 for a single product", "expected": "out-of-stock-conflicts" },
+  { "question": "can I run more than three copies of a consumer", "expected": "kafka-consumer-lag" }
+]

@@ -40,6 +40,12 @@
             <artifactId>anthropic-java</artifactId>
             <version>3.21.0</version>
         </dependency>
+        <!-- Local embedding model for the knowledge base; the model file is inside the jar -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-embeddings-bge-small-en-v15-q</artifactId>
+            <version>1.25.0-beta35</version>
+        </dependency>
         <dependency>
             <groupId>com.github.javaparser</groupId>
             <artifactId>javaparser-core</artifactId>
