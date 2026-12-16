@@ -1,0 +1,93 @@
+[
+  {
+    "name": "renamed payment status",
+    "alert": { "name": "Orders ending in PAYMENT_FAILED above normal", "service": "order-service", "details": "count: 57\n_raw: INFO PaymentEventListener : Order 42 is now PAYMENT_FAILED" },
+    "commits": [
+      { "message": "Tidy up enum names", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/domain/PaymentStatus.java", "from": "SUCCEEDED", "to": "COMPLETED" },
+        { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "PaymentStatus.SUCCEEDED", "to": "PaymentStatus.COMPLETED" } ] },
+      { "message": "Reword the out-of-stock message", "edits": [
+        { "file": "order-service/src/main/java/com/demo/order/service/OrderService.java", "from": "Not enough stock for ", "to": "Out of stock: " } ] }
+    ],
+    "cause": "Tidy up enum names", "origin": "payment-service"
+  },
+  {
+    "name": "amount in cents",
+    "alert": { "name": "Customers report wrong totals in emails", "service": "notification-service", "details": "tickets: 14\n_raw: INFO NotificationListener : EMAIL to cust-42: We received your order 42 for 4999 USD" },
+    "commits": [
+      { "message": "Prepare for the new currency library", "edits": [
+        { "file": "order-service/src/main/java/com/demo/order/messaging/OrderEventPublisher.java", "from": "order.amount()", "to": "order.amount().movePointRight(2)" } ] },
+      { "message": "Reword the payment email", "edits": [
+        { "file": "notification-service/src/main/java/com/demo/notification/messaging/NotificationListener.java", "from": "EMAIL: Payment of", "to": "EMAIL: Your payment of" } ] }
+    ],
+    "cause": "Prepare for the new currency library", "origin": "order-service"
+  },
+  {
+    "name": "moved endpoint",
+    "alert": { "name": "order-service error rate above 5%", "service": "order-service", "details": "count: 212\n_raw: ERROR Servlet.service() threw exception: HttpClientErrorException$NotFound: 404 Not Found on POST request for \"http://payment:8082/api/payments/charge\"" },
+    "commits": [
+      { "message": "Use plural resource names", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/api/PaymentController.java", "from": "@PostMapping(\"/charge\")", "to": "@PostMapping(\"/charges\")" } ] },
+      { "message": "Log the remaining stock first", "edits": [
+        { "file": "inventory-service/src/main/java/com/demo/inventory/messaging/OrderCreatedListener.java", "from": "reserved={}, remaining={}", "to": "reserved={}, left={}" } ] }
+    ],
+    "cause": "Use plural resource names", "origin": "payment-service"
+  },
+  {
+    "name": "renamed topic",
+    "alert": { "name": "No stock reservations in the last 60 minutes", "service": "inventory-service", "details": "reservations: 0\norders_created: 318" },
+    "commits": [
+      { "message": "Version the topic name", "edits": [
+        { "file": "order-service/src/main/resources/application.yml", "from": "order-created: order.created", "to": "order-created: orders.created.v2" } ] },
+      { "message": "Rename a result field", "edits": [
+        { "file": "inventory-service/src/main/java/com/demo/inventory/api/ReservationResult.java", "from": "int remaining", "to": "int left" },
+        { "file": "inventory-service/src/main/java/com/demo/inventory/messaging/OrderCreatedListener.java", "from": "result.remaining()", "to": "result.left()" } ] }
+    ],
+    "cause": "Version the topic name", "origin": "order-service"
+  },
+  {
+    "name": "lower fraud limit",
+    "alert": { "name": "Declined payments up 400 percent", "service": "order-service", "details": "declined: 530\nmedian_amount: 180 USD\n_raw: INFO OrderService : Requested payment 9 for order 42 (status FAILED)" },
+    "commits": [
+      { "message": "Adjust fraud rule", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "new BigDecimal(\"10000\")", "to": "new BigDecimal(\"100\")" } ] },
+      { "message": "Reword the order log line", "edits": [
+        { "file": "order-service/src/main/java/com/demo/order/messaging/PaymentEventListener.java", "from": "Order {} is now {}", "to": "Order {} changed to {}" } ] }
+    ],
+    "cause": "Adjust fraud rule", "origin": "payment-service"
+  },
+  {
+    "name": "stock figure wrong",
+    "alert": { "name": "HTTP 409 on POST /api/orders above normal", "service": "order-service", "details": "count: 95\nsku: SKU-002\nquantity: 1\n_raw: WARN ResponseStatusException: 409 CONFLICT \"Not enough stock for SKU-002\"" },
+    "commits": [
+      { "message": "Report stock per box", "edits": [
+        { "file": "inventory-service/src/main/java/com/demo/inventory/service/InventoryService.java", "from": "return new StockLevel(sku, available);", "to": "return new StockLevel(sku, available / 10);" } ] },
+      { "message": "Rename a constant", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "DECLINE_ABOVE", "to": "FRAUD_LIMIT" } ] }
+    ],
+    "cause": "Report stock per box", "origin": "inventory-service"
+  },
+  {
+    "name": "no commit to blame: service down",
+    "alert": { "name": "order-service error rate above 5%", "service": "order-service", "details": "count: 340\n_raw: ERROR ResourceAccessException: I/O error on POST request for \"http://payment:8082/api/payments/charge\": Connection refused" },
+    "commits": [
+      { "message": "Rename a constant", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "DECLINE_ABOVE", "to": "FRAUD_LIMIT" } ] },
+      { "message": "Reword the out-of-stock message", "edits": [
+        { "file": "order-service/src/main/java/com/demo/order/service/OrderService.java", "from": "Not enough stock for ", "to": "Out of stock: " } ] }
+    ],
+    "cause": null, "origin": null
+  },
+  {
+    "name": "no commit to blame: disk full",
+    "alert": { "name": "Kafka listener errors in notification-service", "service": "notification-service", "details": "count: 12\n_raw: ERROR java.io.IOException: No space left on device" },
+    "commits": [
+      { "message": "Reword the payment email", "edits": [
+        { "file": "notification-service/src/main/java/com/demo/notification/messaging/NotificationListener.java", "from": "EMAIL: Payment of", "to": "EMAIL: Your payment of" } ] },
+      { "message": "Add the provider to payment events", "edits": [
+        { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentCompletedEvent.java", "from": "Instant completedAt)", "to": "Instant completedAt,\n        String provider)" },
+        { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentEventPublisher.java", "from": "payment.processedAt())", "to": "payment.processedAt(), \"internal\")" } ] }
+    ],
+    "cause": null, "origin": null
+  }
+]

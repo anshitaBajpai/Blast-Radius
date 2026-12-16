@@ -34,8 +34,7 @@ public class RootCauseNote {
         RootCause cause = null;
         if (aiEnabled) {
             try {
-                cause = checked(ai.ask(RootCause.class, IncidentPrompt.SYSTEM, IncidentPrompt.user(evidence)),
-                        evidence);
+                cause = findCause(evidence);
             } catch (AiException e) {
                 gaps.add("AI analysis unavailable: " + e.getMessage() + ".");
             }
@@ -43,6 +42,11 @@ public class RootCauseNote {
             gaps.add("AI analysis is turned off (analyzer.ai.enabled=false).");
         }
         return render(evidence, cause, gaps);
+    }
+
+    /** @throws AiException when Claude gave no usable answer */
+    RootCause findCause(Evidence evidence) {
+        return checked(ai.ask(RootCause.class, IncidentPrompt.SYSTEM, IncidentPrompt.user(evidence)), evidence);
     }
 
     /** Removes made-up services, commits and sources. A cause with no real evidence left is a guess. */

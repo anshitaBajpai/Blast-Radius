@@ -7,6 +7,7 @@ import com.sia.analyzer.impact.ImpactReport;
 import com.sia.analyzer.impact.ImpactReport.Risk;
 import com.sia.analyzer.scan.DependencyMap;
 import com.sia.analyzer.scan.DependencyScanner;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class ClaudeReviewerLiveTests {
     void findsTheEnumRenameTheRulesCannotSee() {
         DependencyMap map = new DependencyScanner().scan(Path.of("../demo-services"));
         ImpactReport rules = new ImpactReport(Risk.NONE, List.of(), List.of(), List.of());
-        ClaudeClient claude = new ClaudeClient("claude-opus-5-5");
+        ClaudeClient claude = new ClaudeClient("claude-opus-5-5", new SimpleMeterRegistry());
 
         PrComment comment = new PrCommentService(claude, true).write(rules, map, ENUM_RENAME);
         System.out.println(comment.markdown());

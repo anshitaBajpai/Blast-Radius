@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.sia.analyzer.ai.AiClient;
+import com.sia.analyzer.eval.DemoRepo;
 import com.sia.analyzer.graph.GraphRepository;
 import com.sia.analyzer.incident.Incident.Status;
 import com.sia.analyzer.incident.RootCause.Confidence;

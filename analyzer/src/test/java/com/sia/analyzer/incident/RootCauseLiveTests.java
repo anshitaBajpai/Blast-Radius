@@ -3,9 +3,11 @@ package com.sia.analyzer.incident;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sia.analyzer.ai.ClaudeClient;
+import com.sia.analyzer.eval.DemoRepo;
 import com.sia.analyzer.impact.GitSnapshots;
 import com.sia.analyzer.scan.DependencyMap;
 import com.sia.analyzer.scan.DependencyScanner;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -42,7 +44,8 @@ class RootCauseLiveTests {
         var commits = new GitSnapshots().recentCommits(repo.services(), List.of(),
                 Instant.now().minus(Duration.ofDays(7)), 10);
 
-        String note = new RootCauseNote(new ClaudeClient("claude-opus-5-5"), true).write(new Evidence(alert,
+        var claude = new ClaudeClient("claude-opus-5-5", new SimpleMeterRegistry());
+        String note = new RootCauseNote(claude, true).write(new Evidence(alert,
                 "order-service", map, map.withNeighbours("order-service"), commits, List.of(), Map.of(), List.of()));
         System.out.println(note);
 

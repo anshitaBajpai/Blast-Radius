@@ -1,6 +1,8 @@
 package com.sia.analyzer.incident;
 
 import com.sia.analyzer.incident.Incident.Status;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -26,12 +28,15 @@ public class IncidentService {
     private final IncidentRepository repository;
     private final Executor executor;
     private final Duration repeatWindow;
+    private final MeterRegistry metrics;
     /** Investigations running in this process. */
     private final Set<String> running = ConcurrentHashMap.newKeySet();
 
     public IncidentService(EvidenceCollector collector, RootCauseNote note, IncidentRepository repository,
                            @Qualifier("applicationTaskExecutor") Executor executor,
-                           @Value("${analyzer.incident.repeat-window}") Duration repeatWindow) {
+                           @Value("${analyzer.incident.repeat-window}") Duration repeatWindow,
+                           MeterRegistry metrics) {
+        this.metrics = metrics;
         this.collector = collector;
         this.note = note;
         this.repository = repository;
@@ -51,6 +56,7 @@ public class IncidentService {
                     .map(this::current)
                     .filter(incident -> incident.status() != Status.FAILED);
             if (recent.isPresent()) {
+                metrics.counter("analyzer.incident.repeated").increment();
                 return recent.get();
             }
         }
@@ -77,12 +83,16 @@ public class IncidentService {
     }
 
     private void investigate(String id, Alert alert) {
+        Timer.Sample time = Timer.start(metrics);
+        Status status = Status.FAILED;
         try {
             repository.finish(id, Status.DONE, note.write(collector.collect(alert)));
+            status = Status.DONE;
         } catch (RuntimeException | Error e) { // an Error too, or the incident would look cut off by a restart
             log.error("Investigation {} failed", id, e);
             repository.finish(id, Status.FAILED, "The investigation failed. See the analyzer's log.");
         } finally {
+            time.stop(metrics.timer("analyzer.incident.investigation", "status", status.name()));
             running.remove(id);
         }
     }

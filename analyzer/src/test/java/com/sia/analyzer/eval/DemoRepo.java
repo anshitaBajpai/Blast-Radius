@@ -1,4 +1,4 @@
-package com.sia.analyzer.incident;
+package com.sia.analyzer.eval;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,12 +8,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A git repository with a copy of the demo services, in which tests can commit mistakes. */
-final class DemoRepo {
+/** A git repository with a copy of the demo services, in which tests can make and commit mistakes. */
+public final class DemoRepo {
+
+    /** Replaces text in a file, whose path starts at the demo-services folder. */
+    public record Edit(String file, String from, String to) {
+    }
 
     private final Path root;
 
-    DemoRepo(Path root) throws IOException, InterruptedException {
+    public DemoRepo(Path root) throws IOException, InterruptedException {
         this.root = root;
         Path source = Path.of("../demo-services");
         try (var files = Files.walk(source)) {
@@ -24,7 +28,8 @@ final class DemoRepo {
                 }
                 Path copy = services().resolve(relative.toString());
                 Files.createDirectories(copy.getParent());
-                Files.copy(file, copy);
+                // The same line endings on every machine, so edits that span lines always match
+                Files.writeString(copy, Files.readString(file).replace("\r\n", "\n"));
             }
         }
         git("init", "-q");
@@ -32,26 +37,37 @@ final class DemoRepo {
         commit("Add services", "2020-01-01T00:00:00Z"); // too old to be a suspect
     }
 
-    Path services() {
+    public Path services() {
         return root.resolve("demo-services");
     }
 
-    void replace(String file, String old, String changed) throws IOException {
+    public void apply(List<Edit> edits) throws IOException {
+        for (Edit edit : edits) {
+            replace(edit.file(), edit.from(), edit.to());
+        }
+    }
+
+    public void replace(String file, String old, String changed) throws IOException {
         Path path = services().resolve(file);
         String text = Files.readString(path);
-        assertThat(text).contains(old);
+        assertThat(text).as("text to replace in " + file).contains(old);
         Files.writeString(path, text.replace(old, changed));
     }
 
-    void commit(String message) throws IOException, InterruptedException {
+    public void commit(String message) throws IOException, InterruptedException {
         commit(message, null);
+    }
+
+    /** Throws away uncommitted edits. */
+    public void reset() throws IOException, InterruptedException {
+        git("checkout", "-q", "--", ".");
     }
 
     private void commit(String message, String date) throws IOException, InterruptedException {
         run(date, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-q", "-a", "-m", message);
     }
 
-    void git(String... args) throws IOException, InterruptedException {
+    public void git(String... args) throws IOException, InterruptedException {
         run(null, args);
     }
 

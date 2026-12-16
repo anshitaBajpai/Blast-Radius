@@ -1,0 +1,181 @@
+[
+  {
+    "name": "rename the stock level field",
+    "kind": "CONTRACT",
+    "affected": ["order-service"],
+    "edits": [
+      { "file": "inventory-service/src/main/java/com/demo/inventory/api/StockLevel.java", "from": "int available", "to": "int availableUnits" },
+      { "file": "inventory-service/src/main/java/com/demo/inventory/service/InventoryService.java", "from": "getStock(sku).available()", "to": "getStock(sku).availableUnits()" }
+    ]
+  },
+  {
+    "name": "stop sending the amount in payment.completed",
+    "kind": "CONTRACT",
+    "affected": ["notification-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentCompletedEvent.java", "from": "        BigDecimal amount,\n", "to": "" },
+      { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentEventPublisher.java", "from": "payment.amount(), ", "to": "" }
+    ]
+  },
+  {
+    "name": "rename customerId in order.created",
+    "kind": "CONTRACT",
+    "affected": ["notification-service"],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderCreatedEvent.java", "from": "String customerId", "to": "String buyerId" }
+    ]
+  },
+  {
+    "name": "rename the order.created topic",
+    "kind": "CONTRACT",
+    "affected": ["inventory-service", "notification-service"],
+    "edits": [
+      { "file": "order-service/src/main/resources/application.yml", "from": "order-created: order.created", "to": "order-created: orders.created.v2" }
+    ]
+  },
+  {
+    "name": "move the charge endpoint",
+    "kind": "CONTRACT",
+    "affected": ["order-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/api/PaymentController.java", "from": "@PostMapping(\"/charge\")", "to": "@PostMapping(\"/charges\")" }
+    ]
+  },
+  {
+    "name": "require an idempotency key to charge",
+    "kind": "CONTRACT",
+    "affected": ["order-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/api/ChargeRequest.java", "from": "String currency)", "to": "String currency, String idempotencyKey)" },
+      { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "        if (request.amount() == null", "to": "        if (request.idempotencyKey() == null) {\n            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, \"idempotencyKey is required\");\n        }\n        if (request.amount() == null" }
+    ]
+  },
+  {
+    "name": "send the order amount in cents, documented",
+    "kind": "CONTRACT",
+    "affected": ["notification-service"],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderCreatedEvent.java", "from": "amount is in major units (e.g. dollars)", "to": "amount is in minor units (e.g. cents)" },
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderEventPublisher.java", "from": "order.amount()", "to": "order.amount().movePointRight(2)" }
+    ]
+  },
+
+  {
+    "name": "rename a payment status value",
+    "kind": "BEHAVIOUR",
+    "affected": ["order-service", "notification-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/domain/PaymentStatus.java", "from": "SUCCEEDED", "to": "COMPLETED" },
+      { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "PaymentStatus.SUCCEEDED", "to": "PaymentStatus.COMPLETED" }
+    ]
+  },
+  {
+    "name": "send the order amount in cents, not documented",
+    "kind": "BEHAVIOUR",
+    "affected": ["notification-service"],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderEventPublisher.java", "from": "order.amount()", "to": "order.amount().movePointRight(2)" }
+    ]
+  },
+  {
+    "name": "publish the payment status in lower case",
+    "kind": "BEHAVIOUR",
+    "affected": ["order-service", "notification-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentEventPublisher.java", "from": "payment.status().name()", "to": "payment.status().name().toLowerCase()" }
+    ]
+  },
+  {
+    "name": "only publish successful payments",
+    "kind": "BEHAVIOUR",
+    "affected": ["order-service", "notification-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "        eventPublisher.publishPaymentCompleted(payment);", "to": "        if (status == PaymentStatus.SUCCEEDED) {\n            eventPublisher.publishPaymentCompleted(payment);\n        }" }
+    ]
+  },
+  {
+    "name": "stop filling in the payment id",
+    "kind": "BEHAVIOUR",
+    "affected": ["order-service"],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "new ChargeResponse(payment.id(),", "to": "new ChargeResponse(null," }
+    ]
+  },
+  {
+    "name": "report stock in boxes of ten",
+    "kind": "BEHAVIOUR",
+    "affected": ["order-service"],
+    "edits": [
+      { "file": "inventory-service/src/main/java/com/demo/inventory/service/InventoryService.java", "from": "return new StockLevel(sku, available);", "to": "return new StockLevel(sku, available / 10); // boxes of ten" },
+      { "file": "inventory-service/src/main/java/com/demo/inventory/service/InventoryService.java", "from": "int available = getStock(sku).available();", "to": "int available = stock.getOrDefault(sku, 0);" }
+    ]
+  },
+
+  {
+    "name": "remove an event field nobody reads",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderCreatedEvent.java", "from": "String currency,\n        Instant createdAt)", "to": "String currency)" },
+      { "file": "order-service/src/main/java/com/demo/order/messaging/OrderEventPublisher.java", "from": "order.currency(), order.createdAt())", "to": "order.currency())" }
+    ]
+  },
+  {
+    "name": "rename a field of an endpoint nobody calls",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "inventory-service/src/main/java/com/demo/inventory/api/ReservationResult.java", "from": "int remaining", "to": "int left" },
+      { "file": "inventory-service/src/main/java/com/demo/inventory/messaging/OrderCreatedListener.java", "from": "result.remaining()", "to": "result.left()" }
+    ]
+  },
+  {
+    "name": "add a field to payment.completed",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentCompletedEvent.java", "from": "Instant completedAt)", "to": "Instant completedAt,\n        String provider)" },
+      { "file": "payment-service/src/main/java/com/demo/payment/messaging/PaymentEventPublisher.java", "from": "payment.processedAt())", "to": "payment.processedAt(), \"internal\")" }
+    ]
+  },
+  {
+    "name": "reword a log message",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/messaging/PaymentEventListener.java", "from": "Order {} is now {}", "to": "Order {} changed to {}" }
+    ]
+  },
+  {
+    "name": "rename a private constant",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "payment-service/src/main/java/com/demo/payment/service/PaymentService.java", "from": "DECLINE_ABOVE", "to": "FRAUD_LIMIT" }
+    ]
+  },
+  {
+    "name": "add an endpoint",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "inventory-service/src/main/java/com/demo/inventory/api/InventoryController.java", "from": "    @GetMapping(\"/{sku}\")", "to": "    @GetMapping(\"/{sku}/in-stock\")\n    public boolean inStock(@PathVariable String sku) {\n        return inventoryService.getStock(sku).available() > 0;\n    }\n\n    @GetMapping(\"/{sku}\")" }
+    ]
+  },
+  {
+    "name": "reword a customer email",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "notification-service/src/main/java/com/demo/notification/messaging/NotificationListener.java", "from": "We received your order {}", "to": "Thank you! We have your order {}" }
+    ]
+  },
+  {
+    "name": "add a code comment",
+    "kind": "HARMLESS",
+    "affected": [],
+    "edits": [
+      { "file": "order-service/src/main/java/com/demo/order/domain/OrderStore.java", "from": "        orders.put(order.id(), order);\n        return order;", "to": "        orders.put(order.id(), order); // replaces an older version\n        return order;" }
+    ]
+  }
+]
