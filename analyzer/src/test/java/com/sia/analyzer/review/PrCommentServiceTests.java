@@ -2,6 +2,7 @@ package com.sia.analyzer.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sia.analyzer.ai.AiClient;
 import com.sia.analyzer.impact.ContractChange;
 import com.sia.analyzer.impact.ImpactReport;
 import com.sia.analyzer.impact.ImpactReport.Risk;
@@ -29,7 +30,7 @@ class PrCommentServiceTests {
     private static final ImpactReport NONE = new ImpactReport(Risk.NONE, List.of(), List.of(), List.of());
 
     /** Records the prompt it was given and answers with a fixed review, or fails. */
-    private static final class FakeReviewer implements AiReviewer {
+    private static final class FakeReviewer implements AiClient {
         private final AiReview answer;
         String system;
         String user;
@@ -39,13 +40,13 @@ class PrCommentServiceTests {
         }
 
         @Override
-        public AiReview review(String systemPrompt, String userPrompt) {
+        public <T> T ask(Class<T> answerType, String systemPrompt, String userPrompt) {
             system = systemPrompt;
             user = userPrompt;
             if (answer == null) {
-                throw new AiReviewException("Claude API error (HTTP 529)", null);
+                throw new AiException("Claude API error (HTTP 529)", null);
             }
-            return answer;
+            return answerType.cast(answer);
         }
 
         @Override

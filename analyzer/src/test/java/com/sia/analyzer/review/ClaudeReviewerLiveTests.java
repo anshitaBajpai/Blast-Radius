@@ -2,6 +2,7 @@ package com.sia.analyzer.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sia.analyzer.ai.ClaudeClient;
 import com.sia.analyzer.impact.ImpactReport;
 import com.sia.analyzer.impact.ImpactReport.Risk;
 import com.sia.analyzer.scan.DependencyMap;
@@ -37,7 +38,7 @@ class ClaudeReviewerLiveTests {
     void findsTheEnumRenameTheRulesCannotSee() {
         DependencyMap map = new DependencyScanner().scan(Path.of("../demo-services"));
         ImpactReport rules = new ImpactReport(Risk.NONE, List.of(), List.of(), List.of());
-        ClaudeReviewer claude = new ClaudeReviewer("claude-opus-5-5");
+        ClaudeClient claude = new ClaudeClient("claude-opus-5-5");
 
         PrComment comment = new PrCommentService(claude, true).write(rules, map, ENUM_RENAME);
         System.out.println(comment.markdown());

@@ -7,7 +7,9 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -100,6 +102,51 @@ public class GitSnapshots {
                 throw new IllegalArgumentException("git diff failed for " + base + (head == null ? "" : ".." + head));
             }
             return result.output();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * A commit on the current branch.
+     *
+     * @param when committer date, such as 2026-03-04T10:15:00+01:00
+     * @param diff only the files that were asked for
+     */
+    public record Commit(String hash, String when, String subject, String diff) {
+    }
+
+    /**
+     * The newest commits since a moment that changed folder, newest first. A merged branch counts as one
+     * commit, dated when it was merged, because that is when its changes arrived on this branch.
+     *
+     * @param exclude subfolders to ignore
+     */
+    public List<Commit> recentCommits(Path folder, Collection<String> exclude, Instant since, int max) {
+        try {
+            Path dir = folder.toRealPath();
+            List<String> paths = new ArrayList<>(List.of("--", "."));
+            exclude.forEach(name -> paths.add(":(exclude,literal)" + name));
+            List<String> log = new ArrayList<>(List.of("log", "--first-parent", "--since=" + since,
+                    "--max-count=" + max, "--abbrev=10", "--format=%h%x1f%cI%x1f%s"));
+            log.addAll(paths);
+            Result result = git(dir, log.toArray(String[]::new));
+            if (result.exit() != 0) {
+                throw new IllegalStateException("Cannot read the git history of " + dir);
+            }
+            List<Commit> commits = new ArrayList<>();
+            for (String line : result.output().lines().toList()) {
+                String[] parts = line.split("\u001f", 3);
+                List<String> show = new ArrayList<>(List.of("-c", "core.quotepath=false", "show", "-m",
+                        "--first-parent", "--format=", "--no-color", "--no-ext-diff", "--no-textconv", parts[0]));
+                show.addAll(paths);
+                Result diff = git(dir, show.toArray(String[]::new));
+                if (diff.exit() != 0) {
+                    throw new IllegalStateException("Cannot read commit " + parts[0]);
+                }
+                commits.add(new Commit(parts[0], parts[1], parts[2], diff.output()));
+            }
+            return commits;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

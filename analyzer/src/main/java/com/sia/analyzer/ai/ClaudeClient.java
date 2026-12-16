@@ -1,4 +1,4 @@
-package com.sia.analyzer.review;
+package com.sia.analyzer.ai;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
@@ -27,14 +27,14 @@ import org.springframework.stereotype.Component;
  * variable; the client is created on first use so the app starts without them.
  */
 @Component
-public class ClaudeReviewer implements AiReviewer {
+public class ClaudeClient implements AiClient {
 
-    private static final Logger log = LoggerFactory.getLogger(ClaudeReviewer.class);
+    private static final Logger log = LoggerFactory.getLogger(ClaudeClient.class);
 
     private final String model;
     private volatile AnthropicClient client;
 
-    public ClaudeReviewer(@Value("${analyzer.ai.model}") String model) {
+    public ClaudeClient(@Value("${analyzer.ai.model}") String model) {
         this.model = model;
     }
 
@@ -44,13 +44,13 @@ public class ClaudeReviewer implements AiReviewer {
     }
 
     @Override
-    public AiReview review(String systemPrompt, String userPrompt) {
-        StructuredMessageCreateParams<AiReview> params = MessageCreateParams.builder()
+    public <T> T ask(Class<T> answerType, String systemPrompt, String userPrompt) {
+        StructuredMessageCreateParams<T> params = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens(16000L)
                 // Thinking is always on for this model; effort sets how hard it looks.
-                .outputConfig(AiReview.class, BetaOutputConfig.Effort.HIGH, JsonSchemaLocalValidation.YES)
-                // The system prompt never changes, so it is cached across reviews once it is long enough.
+                .outputConfig(answerType, BetaOutputConfig.Effort.HIGH, JsonSchemaLocalValidation.YES)
+                // The system prompt never changes, so it is cached across requests once it is long enough.
                 .systemOfBetaTextBlockParams(List.of(BetaTextBlockParam.builder()
                         .text(systemPrompt)
                         .cacheControl(BetaCacheControlEphemeral.builder().build())
@@ -60,7 +60,7 @@ public class ClaudeReviewer implements AiReviewer {
                 .fallbacksDefault()
                 .addUserMessage(userPrompt)
                 .build();
-        StructuredMessage<AiReview> response;
+        StructuredMessage<T> response;
         try {
             response = client().beta().messages().create(params);
         } catch (UnauthorizedException e) {
@@ -76,19 +76,19 @@ public class ClaudeReviewer implements AiReviewer {
         }
         BetaStopReason stop = response.stopReason().orElse(null);
         if (stop != null && !stop.equals(BetaStopReason.END_TURN)) {
-            throw new AiReviewException("Claude stopped early (" + stop + ")", null);
+            throw new AiException("Claude stopped early (" + stop + ")", null);
         }
         return response.content().stream()
                 .flatMap(block -> block.text().stream())
                 .map(text -> text.text())
                 .findFirst()
-                .orElseThrow(() -> new AiReviewException("Claude returned no review", null));
+                .orElseThrow(() -> new AiException("Claude returned no answer", null));
     }
 
-    /** The short message goes into the PR comment; the details, such as request ids, only to the log. */
-    private static AiReviewException failed(String message, AnthropicException e) {
+    /** The short message is shown to users; the details, such as request ids, only to the log. */
+    private static AiException failed(String message, AnthropicException e) {
         log.warn("{}: {}", message, e.getMessage());
-        return new AiReviewException(message, e);
+        return new AiException(message, e);
     }
 
     private AnthropicClient client() {
@@ -98,7 +98,7 @@ public class ClaudeReviewer implements AiReviewer {
                     try {
                         client = AnthropicOkHttpClient.fromEnv();
                     } catch (RuntimeException e) {
-                        throw new AiReviewException("No Claude credentials: set ANTHROPIC_API_KEY", e);
+                        throw new AiException("No Claude credentials: set ANTHROPIC_API_KEY", e);
                     }
                 }
             }

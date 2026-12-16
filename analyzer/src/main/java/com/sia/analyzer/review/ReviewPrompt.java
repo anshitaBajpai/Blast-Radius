@@ -48,19 +48,7 @@ final class ReviewPrompt {
     static String user(ImpactReport report, DependencyMap head, String diff) {
         StringBuilder out = new StringBuilder();
         out.append("<dependency_map>\n");
-        out.append("Services: ").append(String.join(", ", head.services())).append('\n');
-        for (DependencyMap.Calls c : head.calls()) {
-            out.append("- ").append(c.from()).append(" calls ").append(c.to()).append(' ').append(c.method())
-                    .append(' ').append(c.path()).append("; sends ").append(c.sends())
-                    .append(", reads ").append(c.reads()).append('\n');
-        }
-        for (DependencyMap.Produces p : head.produces()) {
-            out.append("- ").append(p.service()).append(" produces Kafka topic ").append(p.topic()).append('\n');
-        }
-        for (DependencyMap.Consumes c : head.consumes()) {
-            out.append("- ").append(c.service()).append(" consumes ").append(c.topic())
-                    .append(" and reads ").append(c.fields()).append('\n');
-        }
+        out.append(head.describe());
         out.append("</dependency_map>\n\n<rule_findings risk=\"").append(report.risk()).append("\">\n");
         if (report.changes().isEmpty()) {
             out.append("No contract changes found.\n");

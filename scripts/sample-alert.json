@@ -1,0 +1,12 @@
+{
+  "sid": "scheduler__admin__search__sample",
+  "search_name": "Paid orders shown as failed",
+  "app": "search",
+  "owner": "admin",
+  "results_link": "http://localhost:8000/app/search/@go?sid=scheduler__admin__search__sample",
+  "result": {
+    "service": "order-service",
+    "count": "57",
+    "_raw": "INFO c.d.o.messaging.PaymentEventListener : Order 7c1e is now PAYMENT_FAILED"
+  }
+}

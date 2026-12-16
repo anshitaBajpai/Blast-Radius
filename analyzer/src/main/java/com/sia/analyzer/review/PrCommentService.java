@@ -1,5 +1,7 @@
 package com.sia.analyzer.review;
 
+import com.sia.analyzer.Markdown;
+import com.sia.analyzer.ai.AiClient;
 import com.sia.analyzer.impact.ImpactReport;
 import com.sia.analyzer.impact.ImpactReport.Risk;
 import com.sia.analyzer.scan.DependencyMap;
@@ -13,17 +15,17 @@ import org.springframework.stereotype.Service;
 @Service
 public class PrCommentService {
 
-    private final AiReviewer reviewer;
+    private final AiClient ai;
     private final boolean aiEnabled;
 
-    public PrCommentService(AiReviewer reviewer, @Value("${analyzer.ai.enabled:true}") boolean aiEnabled) {
-        this.reviewer = reviewer;
+    public PrCommentService(AiClient ai, @Value("${analyzer.ai.enabled:true}") boolean aiEnabled) {
+        this.ai = ai;
         this.aiEnabled = aiEnabled;
     }
 
     /** head: the dependency map after the change. diff: the unified diff of the change. */
     public PrComment write(ImpactReport report, DependencyMap head, String diff) {
-        AiReview ai = null;
+        AiReview review = null;
         String note = null;
         if (!aiEnabled) {
             note = "AI review is turned off (analyzer.ai.enabled=false).";
@@ -31,23 +33,24 @@ public class PrCommentService {
             note = "Nothing changed in the scanned services, so the AI review was skipped.";
         } else {
             try {
-                ai = checked(reviewer.review(ReviewPrompt.SYSTEM, ReviewPrompt.user(report, head, diff)), head);
+                review = checked(
+                        ai.ask(AiReview.class, ReviewPrompt.SYSTEM, ReviewPrompt.user(report, head, diff)), head);
                 if (diff.length() > ReviewPrompt.MAX_DIFF_CHARS) {
                     note = "The diff was too large to send, so the AI review only saw the rule findings.";
                 }
-            } catch (AiReviewer.AiReviewException e) {
+            } catch (AiClient.AiException e) {
                 note = "AI review unavailable: " + e.getMessage() + ".";
             }
         }
-        Risk risk = ai == null || ai.risk().compareTo(report.risk()) <= 0 ? report.risk() : ai.risk();
-        String model = ai == null ? null : reviewer.model();
-        return new PrComment(risk, render(risk, report, ai, model, note), report, ai, model, note);
+        Risk risk = review == null || review.risk().compareTo(report.risk()) <= 0 ? report.risk() : review.risk();
+        String model = review == null ? null : ai.model();
+        return new PrComment(risk, render(risk, report, review, model, note), report, review, model, note);
     }
 
     /** Drops concerns about services that do not exist, so a made-up name never reaches the PR. */
     private static AiReview checked(AiReview review, DependencyMap head) {
         if (review == null || review.risk() == null) {
-            throw new AiReviewer.AiReviewException("Claude returned an incomplete review", null);
+            throw new AiClient.AiException("Claude returned an incomplete review", null);
         }
         Set<String> known = Set.copyOf(head.services());
         List<AiReview.Concern> concerns = review.concerns() == null ? List.of() : review.concerns().stream()
@@ -70,8 +73,8 @@ public class PrCommentService {
         if (!report.impacts().isEmpty()) {
             md.append("### Affected services\n\n| Service | Severity | Through | Why |\n|---|---|---|---|\n");
             for (ImpactReport.Impact i : report.impacts()) {
-                md.append("| ").append(cell(i.service())).append(" | ").append(i.severity()).append(" | ")
-                        .append(cell(i.via())).append(" | ").append(cell(i.reason())).append(" |\n");
+                md.append("| ").append(Markdown.cell(i.service())).append(" | ").append(i.severity()).append(" | ")
+                        .append(Markdown.cell(i.via())).append(" | ").append(Markdown.cell(i.reason())).append(" |\n");
             }
             md.append('\n');
         }
@@ -128,14 +131,6 @@ public class PrCommentService {
 
     private static String bullet(AiReview.Concern c) {
         String file = c.file() == null || c.file().isBlank() ? "" : " (`" + c.file().strip() + "`)";
-        return "- **" + c.service() + "** (" + c.severity() + "): " + oneLine(c.explanation()) + file + "\n";
-    }
-
-    private static String cell(String text) {
-        return oneLine(text).replace("|", "\\|");
-    }
-
-    private static String oneLine(String text) {
-        return text == null ? "" : text.replaceAll("\\s+", " ").strip();
+        return "- **" + c.service() + "** (" + c.severity() + "): " + Markdown.oneLine(c.explanation()) + file + "\n";
     }
 }

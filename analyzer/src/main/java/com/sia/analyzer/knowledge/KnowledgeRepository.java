@@ -74,14 +74,14 @@ public class KnowledgeRepository {
         for (KnowledgeDoc doc : docs) {
             List<Map<String, Object>> sections = new ArrayList<>();
             for (Section section : doc.sections()) {
-                sections.add(Map.of("heading", section.heading(), "text", section.text(),
-                        "embedding", vectors.get(next++)));
+                sections.add(Map.of("position", sections.size(), "heading", section.heading(),
+                        "text", section.text(), "embedding", vectors.get(next++)));
             }
             neo4j.query("""
                     CREATE (d:KnowledgeDoc {id: $id, type: $type, title: $title, services: $services,
                                             date: $date, severity: $severity})
                     WITH d UNWIND $sections AS section
-                    CREATE (d)-[:HAS_SECTION]->(:KnowledgeSection {title: $title, heading: section.heading,
+                    CREATE (d)-[:HAS_SECTION]->(:KnowledgeSection {title: $title, position: section.position, heading: section.heading,
                                                 text: section.text, embedding: section.embedding})
                     """).bindAll(Map.of("id", doc.id(), "type", doc.type().name(), "title", doc.title(),
                     "services", doc.services(), "date", doc.date(), "severity", doc.severity(),
@@ -116,6 +116,14 @@ public class KnowledgeRepository {
         return find("MATCH (d:KnowledgeDoc)-[:HAS_SECTION]->(s:KnowledgeSection)\n" + FILTER
                 + "WITH d, s, vector.similarity.cosine(s.embedding, $vector) AS score\n" + RETURN,
                 filter, Map.of("vector", question));
+    }
+
+    /** The whole document as Markdown; empty if there is none with this id. */
+    public String text(String id) {
+        return String.join("\n", neo4j.query("""
+                        MATCH (:KnowledgeDoc {id: $id})-[:HAS_SECTION]->(s:KnowledgeSection)
+                        RETURN '## ' + s.heading + '\\n' + s.text + '\\n' AS section ORDER BY s.position
+                        """).bind(id).to("id").fetchAs(String.class).all());
     }
 
     /** The service itself, the services it calls and the services whose events it reads. */

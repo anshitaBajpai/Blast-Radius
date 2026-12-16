@@ -26,7 +26,12 @@ analyzer:
   knowledge:
     # Folder with runbooks/ and incidents/. Relative to where the app is started.
     root: ${ANALYZER_KNOWLEDGE_ROOT:knowledge-base}
+  incident:
+    # How far back to look for commits that may have caused an incident
+    lookback: ${ANALYZER_INCIDENT_LOOKBACK:7d}
+    # The same alert for the same service within this time is not investigated again
+    repeat-window: ${ANALYZER_INCIDENT_REPEAT_WINDOW:30m}
   ai:
-    # Claude reviews each change for what the contract rules cannot see. Needs ANTHROPIC_API_KEY.
+    # Claude reviews changes and explains incidents. Needs ANTHROPIC_API_KEY.
     enabled: ${ANALYZER_AI_ENABLED:true}
     model: ${ANALYZER_AI_MODEL:claude-opus-5-5}
