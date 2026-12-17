@@ -37,3 +37,8 @@ analyzer:
     model: ${ANALYZER_AI_MODEL:claude-opus-5-5}
     # How long to reuse Claude's answer to exactly the same question; 0s turns this off
     cache-ttl: ${ANALYZER_AI_CACHE_TTL:24h}
+  github:
+    # Comments on pull requests when GitHub calls /api/github/webhook. Off until both of these are set.
+    webhook-secret: ${ANALYZER_GITHUB_WEBHOOK_SECRET:}
+    token: ${ANALYZER_GITHUB_TOKEN:}
+    api-url: ${ANALYZER_GITHUB_API_URL:https://api.github.com}

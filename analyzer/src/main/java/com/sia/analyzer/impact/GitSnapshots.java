@@ -152,6 +152,66 @@ public class GitSnapshots {
         }
     }
 
+    /** Where the repository around folder was cloned from; empty if it has no remote called origin. */
+    public String originUrl(Path folder) {
+        try {
+            Result result = git(folder.toRealPath(), "remote", "get-url", "origin");
+            return result.exit() == 0 ? result.output().strip() : "";
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Downloads commits and their history from origin. Leaves branches and files alone, so it is safe in
+     * a clone that someone is working in. Uses git's saved login, and never asks for one.
+     */
+    public void fetch(Path folder, String... commits) {
+        // Give up on a connection that has stalled for 30 seconds
+        List<String> command = new ArrayList<>(List.of("git", "-c", "http.lowSpeedLimit=1000",
+                "-c", "http.lowSpeedTime=30", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+                "--recurse-submodules=no", "origin"));
+        for (String commit : commits) {
+            if (!SAFE_REF.matcher(commit).matches()) {
+                throw new IllegalArgumentException("Not a valid git ref: " + commit);
+            }
+            command.add(commit);
+        }
+        try {
+            Path messages = Files.createTempFile("sia-fetch-", ".log");
+            try {
+                ProcessBuilder builder = new ProcessBuilder(command).directory(folder.toRealPath().toFile())
+                        .redirectErrorStream(true).redirectOutput(messages.toFile());
+                builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+                builder.environment().put("GCM_INTERACTIVE", "never");
+                if (waitFor(builder.start(), command, 300) != 0) {
+                    throw new IllegalStateException("git fetch failed: "
+                            + new String(Files.readAllBytes(messages), StandardCharsets.UTF_8).strip());
+                }
+            } finally {
+                Files.deleteIfExists(messages);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The commit where two lines of work split. */
+    public String mergeBase(Path folder, String one, String other) {
+        if (!SAFE_REF.matcher(one).matches() || !SAFE_REF.matcher(other).matches()) {
+            throw new IllegalArgumentException("Not a valid git ref: " + one + " or " + other);
+        }
+        try {
+            Result result = git(folder.toRealPath(), "merge-base", one, other);
+            if (result.exit() != 0) {
+                throw new IllegalStateException("No common commit of " + one + " and " + other);
+            }
+            return result.output().strip();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private static void unzip(Path workingDir, Path target, List<String> command) throws IOException {
         Process process = new ProcessBuilder(command).directory(workingDir.toFile())
                 .redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -192,8 +252,12 @@ public class GitSnapshots {
     }
 
     private static int waitFor(Process process, List<String> command) throws IOException {
+        return waitFor(process, command, 60);
+    }
+
+    private static int waitFor(Process process, List<String> command, int seconds) throws IOException {
         try {
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+            if (!process.waitFor(seconds, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 throw new IOException("Timed out: " + String.join(" ", command));
             }
