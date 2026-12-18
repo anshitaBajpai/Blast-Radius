@@ -1,6 +1,6 @@
-# Blast Radius: Breaking - Change Detection & Incident Triage
+# Blast Radius: Breaking-Change Detection & Incident Triage
 
-**Know which services a change will break before you merge it, and what broke them when something slips through.**
+**Find out which services a change will break before you merge it. If something still breaks in production, trace it back to the change that caused it.**
 
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 ![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
