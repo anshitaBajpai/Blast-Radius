@@ -1,10 +1,8 @@
 package com.sia.analyzer.graph;
 
 import com.sia.analyzer.scan.DependencyMap;
-import com.sia.analyzer.scan.DependencyScanner;
-import java.nio.file.Path;
+import com.sia.analyzer.workspace.Workspace;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,21 +13,22 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/graph")
 public class GraphScanController {
 
-    private final DependencyScanner scanner;
+    private final Workspace workspace;
     private final GraphRepository repository;
-    private final Path root;
 
-    /** The folder comes from configuration only, so callers cannot make the app read other paths. */
-    public GraphScanController(DependencyScanner scanner, GraphRepository repository,
-                               @Value("${analyzer.scan.root}") Path root) {
-        this.scanner = scanner;
+    /** The folders come from configuration only, so callers cannot make the app read other paths. */
+    public GraphScanController(Workspace workspace, GraphRepository repository) {
+        this.workspace = workspace;
         this.repository = repository;
-        this.root = root;
     }
 
+    /** Fetches the newest commits of the repositories first, if the analyzer manages them. */
     @PostMapping("/scan")
     public DependencyMap scan() {
-        DependencyMap map = scanner.scan(root);
+        if (workspace.managed()) {
+            workspace.refresh();
+        }
+        DependencyMap map = workspace.scan();
         repository.replace(map);
         return map;
     }

@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -110,10 +111,15 @@ public class GitSnapshots {
     /**
      * A commit on the current branch.
      *
-     * @param when committer date, such as 2026-03-04T10:15:00+01:00
-     * @param diff only the files that were asked for
+     * @param when       committer date, such as 2026-03-04T10:15:00+01:00
+     * @param diff       only the files that were asked for
+     * @param repository the repository's name when services come from several; otherwise empty
      */
-    public record Commit(String hash, String when, String subject, String diff) {
+    public record Commit(String hash, String when, String subject, String diff, String repository) {
+
+        public Commit withRepository(String name) {
+            return new Commit(hash, when, subject, diff, name);
+        }
     }
 
     /**
@@ -144,7 +150,7 @@ public class GitSnapshots {
                 if (diff.exit() != 0) {
                     throw new IllegalStateException("Cannot read commit " + parts[0]);
                 }
-                commits.add(new Commit(parts[0], parts[1], parts[2], diff.output()));
+                commits.add(new Commit(parts[0], parts[1], parts[2], diff.output(), ""));
             }
             return commits;
         } catch (IOException e) {
@@ -167,25 +173,92 @@ public class GitSnapshots {
      * a clone that someone is working in. Uses git's saved login, and never asks for one.
      */
     public void fetch(Path folder, String... commits) {
-        // Give up on a connection that has stalled for 30 seconds
-        List<String> command = new ArrayList<>(List.of("git", "-c", "http.lowSpeedLimit=1000",
-                "-c", "http.lowSpeedTime=30", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+        fetch(folder, Map.of(), commits);
+    }
+
+    /** @param environment extra settings for git, such as a login */
+    public void fetch(Path folder, Map<String, String> environment, String... commits) {
+        List<String> args = new ArrayList<>(List.of("fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
                 "--recurse-submodules=no", "origin"));
         for (String commit : commits) {
-            if (!SAFE_REF.matcher(commit).matches()) {
-                throw new IllegalArgumentException("Not a valid git ref: " + commit);
-            }
-            command.add(commit);
+            args.add(safe(commit));
+        }
+        network(folder, environment, args);
+    }
+
+    /** Brings origin's branches up to date, as origin/NAME. */
+    public void fetchBranches(Path folder, Map<String, String> environment) {
+        network(folder, environment, List.of("fetch", "--quiet", "--prune", "--no-tags",
+                "--recurse-submodules=no", "origin"));
+    }
+
+    /** Clones without checking out files. target must not exist yet. */
+    public void cloneInto(String url, Path target, Map<String, String> environment) {
+        if (url.startsWith("-")) {
+            throw new IllegalArgumentException("Not a repository address: " + url);
         }
         try {
-            Path messages = Files.createTempFile("sia-fetch-", ".log");
+            Files.createDirectories(target.getParent());
+            network(target.getParent(), environment, List.of("clone", "--quiet", "--no-checkout",
+                    "--no-tags", "--", url, target.getFileName().toString()));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Replaces the files in a clone with those of ref, discarding any edits. Only for clones that the
+     * analyzer owns.
+     */
+    public void checkout(Path clone, String ref) {
+        try {
+            Result result = git(clone.toRealPath(), "-c", "advice.detachedHead=false", "checkout", "--quiet",
+                    "--force", "--detach", safe(ref) + "^{commit}", "--");
+            if (result.exit() != 0) {
+                throw new IllegalStateException("Cannot check out " + ref + ". Does the branch exist?");
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** The commit that ref points to, shortened. */
+    public String shortHash(Path folder, String ref) {
+        try {
+            Result result = git(folder.toRealPath(), "rev-parse", "--short=10", "--verify", "--quiet",
+                    safe(ref) + "^{commit}");
+            if (result.exit() != 0) {
+                throw new IllegalArgumentException("Unknown git ref: " + ref);
+            }
+            return result.output().strip();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String safe(String ref) {
+        if (ref == null || !SAFE_REF.matcher(ref).matches()) {
+            throw new IllegalArgumentException("Not a valid git ref: " + ref);
+        }
+        return ref;
+    }
+
+    /** A git command that talks to another machine: it may take long, and must never wait for a password. */
+    private static void network(Path workingDir, Map<String, String> environment, List<String> args) {
+        // Give up on a connection that has stalled for 30 seconds
+        List<String> command = new ArrayList<>(List.of("git", "-c", "http.lowSpeedLimit=1000",
+                "-c", "http.lowSpeedTime=30"));
+        command.addAll(args);
+        try {
+            Path messages = Files.createTempFile("sia-git-", ".log");
             try {
-                ProcessBuilder builder = new ProcessBuilder(command).directory(folder.toRealPath().toFile())
+                ProcessBuilder builder = new ProcessBuilder(command).directory(workingDir.toRealPath().toFile())
                         .redirectErrorStream(true).redirectOutput(messages.toFile());
                 builder.environment().put("GIT_TERMINAL_PROMPT", "0");
                 builder.environment().put("GCM_INTERACTIVE", "never");
-                if (waitFor(builder.start(), command, 300) != 0) {
-                    throw new IllegalStateException("git fetch failed: "
+                builder.environment().putAll(environment);
+                if (waitFor(builder.start(), command, 600) != 0) {
+                    throw new IllegalStateException("git " + args.getFirst() + " failed: "
                             + new String(Files.readAllBytes(messages), StandardCharsets.UTF_8).strip());
                 }
             } finally {

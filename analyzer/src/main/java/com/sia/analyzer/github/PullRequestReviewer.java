@@ -3,17 +3,16 @@ package com.sia.analyzer.github;
 import com.sia.analyzer.impact.GitSnapshots;
 import com.sia.analyzer.impact.ImpactService;
 import com.sia.analyzer.review.PrComment;
+import com.sia.analyzer.workspace.Workspace;
+import com.sia.analyzer.workspace.Workspace.Repo;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /** Reviews pull requests in the background and keeps one comment per pull request up to date. */
@@ -26,27 +25,29 @@ public class PullRequestReviewer {
     private final ImpactService impact;
     private final GitHubClient github;
     private final Executor executor;
-    private final Path root;
+    private final Workspace workspace;
     private final MeterRegistry metrics;
-    /** The newest version of each pull request that is being reviewed, by number. */
-    private final Map<Integer, PullRequest> newest = new HashMap<>();
+    /** The newest version of each pull request that is being reviewed, by owner/name#number. */
+    private final Map<String, PullRequest> newest = new HashMap<>();
 
     public PullRequestReviewer(GitSnapshots git, ImpactService impact, GitHubClient github,
                                @Qualifier("applicationTaskExecutor") Executor executor,
-                               @Value("${analyzer.scan.root}") Path root, MeterRegistry metrics) {
+                               Workspace workspace, MeterRegistry metrics) {
         this.git = git;
         this.impact = impact;
         this.github = github;
         this.executor = executor;
-        this.root = root;
+        this.workspace = workspace;
         this.metrics = metrics;
     }
 
-    /** Whether the scanned services are in a clone of this repository (owner/name). */
+    /** Whether the analyzer scans this repository (owner/name). */
     public boolean covers(String repository) {
-        String origin = git.originUrl(root).toLowerCase(Locale.ROOT).replaceFirst("(\\.git)?/?$", "");
-        String name = repository.toLowerCase(Locale.ROOT);
-        return !name.isEmpty() && (origin.endsWith("/" + name) || origin.endsWith(":" + name));
+        return workspace.forGitHub(repository).isPresent();
+    }
+
+    private static String key(PullRequest pr) {
+        return pr.repository().toLowerCase(java.util.Locale.ROOT) + "#" + pr.number();
     }
 
     /**
@@ -54,13 +55,13 @@ public class PullRequestReviewer {
      * review ends, so an older result can never replace a newer one.
      */
     public synchronized void review(PullRequest pr) {
-        if (newest.put(pr.number(), pr) != null) {
+        if (newest.put(key(pr), pr) != null) {
             return;
         }
         try {
             executor.execute(() -> reviewUntilNewest(pr));
         } catch (RuntimeException e) {
-            newest.remove(pr.number());
+            newest.remove(key(pr));
             throw e;
         }
     }
@@ -80,25 +81,27 @@ public class PullRequestReviewer {
 
     /** The version that arrived while done was being reviewed, or null. */
     private synchronized PullRequest next(PullRequest done) {
-        return newest.remove(done.number(), done) ? null : newest.get(done.number());
+        return newest.remove(key(done), done) ? null : newest.get(key(done));
     }
 
     private synchronized boolean isNewest(PullRequest pr) {
-        return newest.get(pr.number()).equals(pr);
+        return newest.get(key(pr)).equals(pr);
     }
 
     /** False if a newer version arrived meanwhile, so nothing was posted. */
     private boolean reviewOnce(PullRequest pr) {
-        git.fetch(root, pr.base(), pr.head());
+        Repo repo = workspace.forGitHub(pr.repository()).orElseThrow(
+                () -> new IllegalStateException("No longer scanned: " + pr.repository()));
+        workspace.fetch(repo, pr.base(), pr.head());
         // Not base itself: what others merged since the branch was made is not this pull request's doing
-        String start = git.mergeBase(root, pr.base(), pr.head());
-        PrComment comment = impact.comment(start, pr.head());
+        String start = git.mergeBase(repo.gitFolder(), pr.base(), pr.head());
+        PrComment comment = impact.comment(repo, start, pr.head());
         if (!isNewest(pr)) {
             return false;
         }
         github.comment(pr.repository(), pr.number(), comment.markdown()
                 + "\n<sub>Checked commit " + pr.head().substring(0, 10) + ".</sub>\n");
-        log.info("Commented on pull request {}: {} risk", pr.number(), comment.risk());
+        log.info("Commented on {}#{}: {} risk", pr.repository(), pr.number(), comment.risk());
         return true;
     }
 }
