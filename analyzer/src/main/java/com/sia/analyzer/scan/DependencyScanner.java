@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,8 +18,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class DependencyScanner {
 
+    /**
+     * A folder to scan: a service itself, or a folder whose subfolders are services.
+     *
+     * @param name for a folder that is a service and does not set spring.application.name
+     */
+    public record Source(Path folder, String name) {
+    }
+
     /** Every direct subfolder of root that has src/main/java counts as a service. */
     public DependencyMap scan(Path root) {
+        return scan(List.of(new Source(root, null)));
+    }
+
+    /** A service name that two folders use is scanned once, and the second folder is reported. */
+    public DependencyMap scan(Collection<Source> folders) {
         List<DependencyMap.Unresolved> unresolved = new ArrayList<>();
         List<DependencyMap.Exposes> exposes = new ArrayList<>();
         List<DependencyMap.Produces> produces = new ArrayList<>();
@@ -27,9 +41,10 @@ public class DependencyScanner {
         List<RestExtractor.RawCall> rawCalls = new ArrayList<>();
         Map<String, Optional<String>> ports = new LinkedHashMap<>();
 
-        for (Path dir : serviceDirs(root)) {
+        for (Map.Entry<Path, String> service : services(folders, unresolved).entrySet()) {
+            Path dir = service.getKey();
+            String name = service.getValue();
             ServiceConfig config = ServiceConfig.load(dir);
-            String name = config.get("spring.application.name").orElse(dir.getFileName().toString());
             ServiceSources sources = ServiceSources.load(name, config, dir, unresolved);
             ports.put(name, config.get("server.port"));
             List<Contracts.Api> apis = RestExtractor.endpoints(sources);
@@ -77,11 +92,38 @@ public class DependencyScanner {
                 .findFirst();
     }
 
-    private static List<Path> serviceDirs(Path root) {
-        try (Stream<Path> children = Files.list(root)) {
+    /** The folder of each service, with its name. */
+    public Map<Path, String> services(Collection<Source> folders) {
+        return services(folders, new ArrayList<>());
+    }
+
+    private static Map<Path, String> services(Collection<Source> folders, List<DependencyMap.Unresolved> unresolved) {
+        Map<Path, String> services = new LinkedHashMap<>();
+        for (Source source : folders) {
+            for (Path dir : serviceDirs(source.folder())) {
+                String fallback = dir.equals(source.folder()) && source.name() != null
+                        ? source.name() : dir.toAbsolutePath().normalize().getFileName().toString();
+                String name = ServiceConfig.load(dir).get("spring.application.name").orElse(fallback);
+                if (services.containsValue(name)) {
+                    unresolved.add(new DependencyMap.Unresolved(name, dir.toString(),
+                            "another scanned folder already has a service with this name, so this one was skipped"));
+                } else {
+                    services.put(dir, name);
+                }
+            }
+        }
+        return services;
+    }
+
+    /** The folder itself if it is a service, or else its direct subfolders that are. */
+    private static List<Path> serviceDirs(Path folder) {
+        if (Files.isDirectory(folder.resolve("src/main/java"))) {
+            return List.of(folder);
+        }
+        try (Stream<Path> children = Files.list(folder)) {
             return children.filter(dir -> Files.isDirectory(dir.resolve("src/main/java"))).sorted().toList();
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read scan root " + root.toAbsolutePath(), e);
+            throw new UncheckedIOException("Cannot read scan folder " + folder.toAbsolutePath(), e);
         }
     }
 }

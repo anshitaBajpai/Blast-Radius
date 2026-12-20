@@ -1,13 +1,11 @@
 package com.sia.analyzer.incident;
 
-import com.sia.analyzer.impact.GitSnapshots;
 import com.sia.analyzer.impact.GitSnapshots.Commit;
 import com.sia.analyzer.knowledge.KnowledgeBase;
 import com.sia.analyzer.knowledge.KnowledgeBase.Hit;
 import com.sia.analyzer.knowledge.KnowledgeRepository;
 import com.sia.analyzer.scan.DependencyMap;
-import com.sia.analyzer.scan.DependencyScanner;
-import java.nio.file.Path;
+import com.sia.analyzer.workspace.Workspace;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,28 +32,23 @@ public class EvidenceCollector {
     /** A long stack trace would drown out the alert's name in the search. */
     private static final int MAX_QUESTION = 600;
 
-    private final DependencyScanner scanner;
-    private final GitSnapshots git;
+    private final Workspace workspace;
     private final KnowledgeBase knowledge;
     private final KnowledgeRepository documents;
-    private final Path root;
     private final Duration lookback;
 
-    public EvidenceCollector(DependencyScanner scanner, GitSnapshots git, KnowledgeBase knowledge,
-                             KnowledgeRepository documents, @Value("${analyzer.scan.root}") Path root,
+    public EvidenceCollector(Workspace workspace, KnowledgeBase knowledge, KnowledgeRepository documents,
                              @Value("${analyzer.incident.lookback}") Duration lookback) {
-        this.scanner = scanner;
-        this.git = git;
+        this.workspace = workspace;
         this.knowledge = knowledge;
         this.documents = documents;
-        this.root = root;
         this.lookback = lookback;
     }
 
     /** A source that fails is listed as a gap: a note with less evidence is better than no note. */
     Evidence collect(Alert alert) {
         List<String> gaps = new ArrayList<>();
-        DependencyMap map = scanner.scan(root);
+        DependencyMap map = workspace.scan();
         String service = affectedService(alert, map.services());
         if (service == null) {
             gaps.add("The alert does not name a known service, so all services were considered.");
@@ -64,9 +57,7 @@ public class EvidenceCollector {
 
         List<Commit> commits = List.of();
         try {
-            // Excluding by name, not including, keeps a folder that is named differently from its service
-            List<String> unrelated = map.services().stream().filter(s -> !related.contains(s)).toList();
-            commits = git.recentCommits(root, unrelated, Instant.now().minus(lookback), MAX_COMMITS);
+            commits = workspace.recentCommits(related, Instant.now().minus(lookback), MAX_COMMITS);
         } catch (RuntimeException e) {
             log.warn("Could not read recent commits", e);
             gaps.add("Recent commits could not be read.");

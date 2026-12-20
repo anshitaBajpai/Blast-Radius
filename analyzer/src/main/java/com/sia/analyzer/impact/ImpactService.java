@@ -3,58 +3,63 @@ package com.sia.analyzer.impact;
 import com.sia.analyzer.review.PrComment;
 import com.sia.analyzer.review.PrCommentService;
 import com.sia.analyzer.scan.DependencyMap;
-import com.sia.analyzer.scan.DependencyScanner;
-import java.nio.file.Path;
-import org.springframework.beans.factory.annotation.Value;
+import com.sia.analyzer.workspace.Workspace;
+import com.sia.analyzer.workspace.Workspace.Repo;
 import org.springframework.stereotype.Service;
 
 /**
- * Compares the scanned services at git ref base with head: another ref, or the files on disk when head
- * is null, so uncommitted changes can be checked before pushing.
+ * Compares the services of one repository at git ref base with head: another ref, or the files on disk
+ * when head is null, so uncommitted changes can be checked before pushing. The services in other
+ * repositories are taken as they are now, because a change in one repository has to work with them.
  */
 @Service
 public class ImpactService {
 
-    private final DependencyScanner scanner;
+    private final Workspace workspace;
     private final ImpactAnalyzer analyzer;
     private final GitSnapshots snapshots;
     private final PrCommentService comments;
-    private final Path root;
 
-    public ImpactService(DependencyScanner scanner, ImpactAnalyzer analyzer, GitSnapshots snapshots,
-                         PrCommentService comments, @Value("${analyzer.scan.root}") Path root) {
-        this.scanner = scanner;
+    public ImpactService(Workspace workspace, ImpactAnalyzer analyzer, GitSnapshots snapshots,
+                         PrCommentService comments) {
+        this.workspace = workspace;
         this.analyzer = analyzer;
         this.snapshots = snapshots;
         this.comments = comments;
-        this.root = root;
     }
 
-    public ImpactReport report(String base, String head) {
-        return compare(base, head, (report, after) -> report);
+    /** repository: its name, which may be left out when there is only one. */
+    public ImpactReport report(String repository, String base, String head) {
+        return compare(workspace.repository(repository), base, head, (report, after) -> report);
+    }
+
+    public PrComment comment(String repository, String base, String head) {
+        return comment(workspace.repository(repository), base, head);
     }
 
     /** The same comparison, plus Claude's review, written up as a pull request comment. */
-    public PrComment comment(String base, String head) {
-        String diff = snapshots.diff(root, base, head);
-        return compare(base, head, (report, after) -> comments.write(report, after, diff));
+    public PrComment comment(Repo repo, String base, String head) {
+        String diff = snapshots.diff(repo.folder(), base, head);
+        return compare(repo, base, head, (report, after) -> comments.write(report, after, diff));
     }
 
     private interface Result<T> {
         T from(ImpactReport report, DependencyMap head);
     }
 
-    private <T> T compare(String base, String head, Result<T> result) {
-        try (GitSnapshots.Snapshot before = snapshots.export(root, base)) {
-            DependencyMap old = scanner.scan(before.folder());
-            if (head == null) {
-                DependencyMap now = scanner.scan(root);
-                return result.from(analyzer.analyze(old, now), now);
+    private <T> T compare(Repo repo, String base, String head, Result<T> result) {
+        return workspace.read(() -> {
+            try (GitSnapshots.Snapshot before = snapshots.export(repo.folder(), base)) {
+                DependencyMap old = workspace.scan(repo, before.folder());
+                if (head == null) {
+                    DependencyMap now = workspace.scan();
+                    return result.from(analyzer.analyze(old, now), now);
+                }
+                try (GitSnapshots.Snapshot after = snapshots.export(repo.folder(), head)) {
+                    DependencyMap now = workspace.scan(repo, after.folder());
+                    return result.from(analyzer.analyze(old, now), now);
+                }
             }
-            try (GitSnapshots.Snapshot after = snapshots.export(root, head)) {
-                DependencyMap now = scanner.scan(after.folder());
-                return result.from(analyzer.analyze(old, now), now);
-            }
-        }
+        });
     }
 }

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Without head, compares base with the files on disk. */
+/** Without head, compares base with the files on disk. repository is needed when there are several. */
 @RestController
 @RequestMapping("/api/impact")
 public class ImpactController {
@@ -22,15 +22,17 @@ public class ImpactController {
     }
 
     @GetMapping
-    public ImpactReport impact(@RequestParam(defaultValue = "HEAD") String base,
+    public ImpactReport impact(@RequestParam(required = false) String repository,
+                               @RequestParam(defaultValue = "HEAD") String base,
                                @RequestParam(required = false) String head) {
-        return impact.report(base, head);
+        return impact.report(repository, base, head);
     }
 
     @GetMapping("/comment")
-    public PrComment comment(@RequestParam(defaultValue = "HEAD") String base,
+    public PrComment comment(@RequestParam(required = false) String repository,
+                             @RequestParam(defaultValue = "HEAD") String base,
                              @RequestParam(required = false) String head) {
-        return impact.comment(base, head);
+        return impact.comment(repository, base, head);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

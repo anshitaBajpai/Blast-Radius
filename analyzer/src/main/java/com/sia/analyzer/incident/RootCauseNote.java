@@ -93,9 +93,15 @@ public class RootCauseNote {
         if (evidence.commits().isEmpty()) {
             md.append("No recent commits to these services were found.\n\n");
         } else {
-            md.append("| Commit | When | What |\n|---|---|---|\n");
+            boolean several = evidence.commits().stream().anyMatch(commit -> !commit.repository().isEmpty());
+            md.append(several ? "| Repository | Commit | When | What |\n|---|---|---|---|\n"
+                    : "| Commit | When | What |\n|---|---|---|\n");
             for (Commit commit : evidence.commits()) {
-                md.append("| `").append(commit.hash()).append("` | ").append(commit.when()).append(" | ")
+                md.append("| ");
+                if (several) {
+                    md.append(Markdown.cell(commit.repository())).append(" | ");
+                }
+                md.append("`").append(commit.hash()).append("` | ").append(commit.when()).append(" | ")
                         .append(Markdown.cell(commit.subject())).append(" |\n");
             }
             md.append('\n');

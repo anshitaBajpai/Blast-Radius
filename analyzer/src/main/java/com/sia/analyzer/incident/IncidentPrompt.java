@@ -55,7 +55,11 @@ final class IncidentPrompt {
         }
         int left = MAX_DIFF_CHARS;
         for (Commit commit : evidence.commits()) {
-            out.append("<commit hash=\"").append(commit.hash()).append("\" date=\"").append(commit.when())
+            out.append("<commit hash=\"").append(commit.hash());
+            if (!commit.repository().isEmpty()) {
+                out.append("\" repository=\"").append(commit.repository());
+            }
+            out.append("\" date=\"").append(commit.when())
                     .append("\">\n").append(commit.subject()).append('\n');
             if (commit.diff().length() <= left) {
                 out.append(commit.diff()).append('\n');
