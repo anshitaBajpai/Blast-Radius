@@ -19,7 +19,7 @@ final class FakeGitHub implements AutoCloseable {
 
     static final String TOKEN = "test-token";
 
-    /** Comments on pull request 7 of acme/shop, oldest first. */
+    /** Comments on pull request 7, oldest first, whichever repository it is in. */
     final List<Comment> comments = Collections.synchronizedList(new ArrayList<>());
     private final JsonMapper json = new JsonMapper();
     private final HttpServer server;
@@ -42,14 +42,14 @@ final class FakeGitHub implements AutoCloseable {
                 answer(http, 401, Map.of("message", "Bad credentials"));
             } else if (call.equals("GET /user")) {
                 answer(http, 200, Map.of("login", "review-bot", "id", 1));
-            } else if (call.equals("GET /repos/acme/shop/issues/7/comments")) {
+            } else if (call.matches("GET /repos/[\\w.-]+/[\\w.-]+/issues/7/comments")) {
                 int page = Integer.parseInt(http.getRequestURI().getQuery().replaceAll(".*\\bpage=(\\d+).*", "$1"));
                 answer(http, 200, comments.stream().skip((page - 1) * 100L).limit(100).map(c -> Map.of(
                         "id", c.id(), "user", Map.of("login", c.author()), "body", c.body())).toList());
-            } else if (call.equals("POST /repos/acme/shop/issues/7/comments")) {
+            } else if (call.matches("POST /repos/[\\w.-]+/[\\w.-]+/issues/7/comments")) {
                 comments.add(new Comment(1000 + comments.size(), "review-bot", body(request)));
                 answer(http, 201, Map.of());
-            } else if (call.startsWith("PATCH /repos/acme/shop/issues/comments/")) {
+            } else if (call.matches("PATCH /repos/[\\w.-]+/[\\w.-]+/issues/comments/\\d+")) {
                 long id = Long.parseLong(call.substring(call.lastIndexOf('/') + 1));
                 comments.replaceAll(c -> c.id() == id ? new Comment(id, c.author(), body(request)) : c);
                 answer(http, 200, Map.of());

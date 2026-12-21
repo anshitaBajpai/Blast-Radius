@@ -15,7 +15,7 @@ import com.sia.analyzer.impact.ImpactReport.Risk;
 import com.sia.analyzer.impact.ImpactService;
 import com.sia.analyzer.review.AiReview;
 import com.sia.analyzer.review.PrCommentService;
-import com.sia.analyzer.scan.DependencyScanner;
+import com.sia.analyzer.workspace.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -86,10 +86,11 @@ class GitHubWebhookTests {
                 return "test-model";
             }
         };
-        ImpactService impact = new ImpactService(new DependencyScanner(), new ImpactAnalyzer(), git,
-                new PrCommentService(claude, true), root);
+        Workspace workspace = Workspace.local(root);
+        ImpactService impact = new ImpactService(workspace, new ImpactAnalyzer(), git,
+                new PrCommentService(claude, true));
         PullRequestReviewer reviewer = new PullRequestReviewer(git, impact, new GitHubClient(github.url(), token),
-                background::add, root, metrics);
+                background::add, workspace, metrics);
         return MockMvcBuilders.standaloneSetup(
                 new GitHubWebhookController(reviewer, new JsonMapper(), secret, token)).build();
     }
