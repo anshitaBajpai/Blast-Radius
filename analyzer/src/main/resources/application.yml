@@ -42,3 +42,10 @@ analyzer:
     webhook-secret: ${ANALYZER_GITHUB_WEBHOOK_SECRET:}
     token: ${ANALYZER_GITHUB_TOKEN:}
     api-url: ${ANALYZER_GITHUB_API_URL:https://api.github.com}
+  workspace:
+    # For services in separate repositories: list them, and the analyzer clones them into folder and keeps
+    # them on their main branch. Leave the list empty to scan analyzer.scan.root instead.
+    # Each entry has a url and, if needed, name, path (the service inside the repository) and branch.
+    folder: ${ANALYZER_WORKSPACE_FOLDER:workspace}
+    refresh: ${ANALYZER_WORKSPACE_REFRESH:5m}
+    repositories: []

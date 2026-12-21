@@ -24,7 +24,7 @@ class RootCauseNoteTests {
     private static final Alert ALERT = new Alert("Payment failures | high", "order-service",
             "_raw: Order 42 is now PAYMENT_FAILED", "https://splunk.example.com/results?sid=1");
     private static final Commit RENAME = new Commit("abc1234567", "2026-12-14T10:00:00+01:00",
-            "Tidy | payment status", "-    SUCCEEDED,\n+    SUCCESS,\n");
+            "Tidy | payment status", "-    SUCCEEDED,\n+    SUCCESS,\n", "");
     private static final Hit PAST = new Hit("inc-001", Type.INCIDENT, "Paid orders shown as failed",
             List.of("payment-service"), "2026-02-11", "SEV1", 1, 1, new Section("Impact", "text"));
     private static final Evidence EVIDENCE = new Evidence(ALERT, "order-service", DEMO,
@@ -106,7 +106,7 @@ class RootCauseNoteTests {
 
     @Test
     void leavesOutDiffsThatAreTooLarge() {
-        Commit huge = new Commit("huge", "now", "Huge", "x".repeat(IncidentPrompt.MAX_DIFF_CHARS + 1));
+        Commit huge = new Commit("huge", "now", "Huge", "x".repeat(IncidentPrompt.MAX_DIFF_CHARS + 1), "");
 
         String prompt = IncidentPrompt.user(new Evidence(ALERT, "order-service", DEMO, DEMO.withNeighbours("order-service"),
                 List.of(huge, RENAME), List.of(), Map.of(), List.of()));

@@ -10,10 +10,9 @@ import com.sia.analyzer.ai.AiClient.AiException;
 import com.sia.analyzer.ai.ClaudeClient;
 import com.sia.analyzer.eval.DemoRepo;
 import com.sia.analyzer.eval.EvalReport;
-import com.sia.analyzer.impact.GitSnapshots;
 import com.sia.analyzer.impact.GitSnapshots.Commit;
 import com.sia.analyzer.knowledge.KnowledgeBase;
-import com.sia.analyzer.scan.DependencyScanner;
+import com.sia.analyzer.workspace.Workspace;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -113,8 +112,8 @@ class IncidentEvalTests {
                 repo.apply(commit.edits());
                 repo.commit(commit.message());
             }
-            all.put(test, new EvidenceCollector(new DependencyScanner(), new GitSnapshots(), empty, null,
-                    repo.services(), Duration.ofDays(7)).collect(test.alert()));
+            all.put(test, new EvidenceCollector(Workspace.local(repo.services()), empty, null, Duration.ofDays(7))
+                    .collect(test.alert()));
         }
         return all;
     }
