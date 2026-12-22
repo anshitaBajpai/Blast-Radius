@@ -34,7 +34,8 @@ That is real output, shortened, from making this change to the demo services in 
 ## What it does
 
 - **Maps dependencies from source code.** It finds REST calls and Kafka topics across services, down to the
-  fields each consumer reads, and stores them as a graph. Nothing has to be installed in the services.
+  fields each consumer reads, and stores them as a graph. The services can share one repository or each
+  have their own, and nothing has to be installed in them.
 - **Reviews pull requests.** Rules catch broken contracts. Claude then reads the diff for what rules can't
   see, such as a renamed status value or an amount that is suddenly in cents.
 - **Investigates incidents.** A Splunk alert becomes a root-cause note. It brings together recent commits to
@@ -96,6 +97,7 @@ review and root-cause analysis.
 
 - The scanner understands Java with `RestClient`, `WebClient`, `@HttpExchange`, `KafkaTemplate` and
   `@KafkaListener`. `RestTemplate`, Feign, `.properties` files and Spring profiles are not supported yet.
-- All services have to be in one repository.
+- With services in separate repositories, a pull request is checked against the other services' main
+  branches, so two unmerged pull requests that clash with each other are not caught.
 - Only the GitHub webhook checks who is calling. Keep the other endpoints on a trusted network.
 - The Claude, GitHub and Splunk connections have been tested with stand-ins, not yet with the live services.
