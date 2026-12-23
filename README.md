@@ -2,6 +2,7 @@
 
 **Find out which services a change will break before you merge it. If something still breaks in production, trace it back to the change that caused it.**
 
+[![CI](https://github.com/anshitaBajpai/Blast-Radius/actions/workflows/ci.yml/badge.svg)](https://github.com/anshitaBajpai/Blast-Radius/actions/workflows/ci.yml)
 ![Java 25](https://img.shields.io/badge/Java-25-orange)
 ![Spring Boot 4.2](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
 ![Neo4j](https://img.shields.io/badge/Neo4j-graph%20%2B%20search-4581C3)
