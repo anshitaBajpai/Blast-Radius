@@ -36,19 +36,33 @@ Links are declared in different ways on purpose, so the mapper has easy and hard
 
 ## Prerequisites
 
-- Java 25, Maven 3.9+
 - Docker Desktop (it must be running)
+- Java 25 and Maven 3.9+, only to run the demo services or to build the analyzer yourself
 
 ## Run it
 
+The analyzer alone, with Neo4j and Kafka. This is all the dependency graph, change checks and incident
+notes need:
+
 ```bash
-# 1. Start Neo4j and Kafka
-docker compose up -d
+docker compose up -d --build   # rebuild after changing the analyzer code
+docker compose logs -f analyzer
+docker compose down            # stop; the graph and clones are kept for next time
+```
+
+The container reads this folder read-only, including `.git` and `config/application.yml`. It passes on
+`ANTHROPIC_API_KEY` and the GitHub settings from your shell when they are set.
+
+To also run the demo services and place real orders, or to run the analyzer from source:
+
+```bash
+# 1. Start Neo4j and Kafka only
+docker compose up -d neo4j kafka
 
 # 2. Build everything
 mvn package
 
-# 3. Start each app in its own terminal
+# 3. Start each app in its own terminal (Java 25)
 java -jar demo-services/payment-service/target/payment-service-0.1.0-SNAPSHOT.jar
 java -jar demo-services/inventory-service/target/inventory-service-0.1.0-SNAPSHOT.jar
 java -jar demo-services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar
@@ -63,7 +77,7 @@ scripts/place-order.sh SKU-003         # out of stock: HTTP 409
 
 ## Dependency graph
 
-Start the analyzer from the repo root (it scans `demo-services/`), then:
+Start the analyzer (in Docker, or with `java -jar` from the repo root: it scans `demo-services/`), then:
 
 ```bash
 curl -X POST http://localhost:8080/api/graph/scan                      # scan the code and rebuild the graph

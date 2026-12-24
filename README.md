@@ -44,16 +44,17 @@ That is real output, shortened, from making this change to the demo services in 
 
 ## Try it
 
-You need Java 25, Maven 3.9+ and Docker. Run these in Git Bash, or any shell on Mac or Linux:
+You only need Docker. Run these in Git Bash, or any shell on Mac or Linux:
 
 ```bash
 git clone https://github.com/anshitaBajpai/Blast-Radius.git && cd Blast-Radius
-docker compose up -d
-mvn package -DskipTests
-java -jar analyzer/target/analyzer-0.1.0-SNAPSHOT.jar
+docker compose up -d --build     # the first build takes a few minutes
 ```
 
-In a second terminal, from the same folder, see who depends on payment-service:
+This starts the analyzer, Neo4j and Kafka. The analyzer reads the project folder directly, so your edits
+are seen at once. To run the analyzer from source instead, see the [guide](docs/guide.md#run-it).
+
+See who depends on payment-service:
 
 ```bash
 curl -X POST http://localhost:8080/api/graph/scan
@@ -81,8 +82,8 @@ curl -X POST http://localhost:8080/api/knowledge/index
 bash scripts/send-alert.sh
 ```
 
-All of this works without an API key. Set `ANTHROPIC_API_KEY` before starting the analyzer to add Claude's
-review and root-cause analysis.
+All of this works without an API key. Set `ANTHROPIC_API_KEY` in your shell before `docker compose up` to add
+Claude's review and root-cause analysis. Stop everything with `docker compose down`.
 
 ## Design decisions
 
